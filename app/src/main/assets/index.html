@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FPS Game</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #87CEEB; touch-action: none; user-select: none; -webkit-user-select: none; }
+        #ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+        
+        /* 准星 */
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); z-index: 10; }
+        #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #00FF00; }
+        #crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+        #crosshair::after { top: 0; left: 9px; width: 2px; height: 20px; }
+        
+        #hud { position: absolute; top: 15px; left: 20px; color: white; font-size: 18px; font-weight: bold; }
+        
+        /* 摇杆 */
+        #joystickArea { position: absolute; bottom: 20px; left: 30px; width: 110px; height: 110px; background: rgba(255,255,255,0.2); border-radius: 50%; pointer-events: auto; }
+        #joystickKnob { position: absolute; top: 30px; left: 30px; width: 50px; height: 50px; background: rgba(255,255,255,0.8); border-radius: 50%; pointer-events: none; }
+        
+        /* 按钮 */
+        .btn { position: absolute; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-weight: bold; color: white; border: 2px solid rgba(255,255,255,0.5); background: rgba(0,0,0,0.3); pointer-events: auto; }
+        #fireBtn { bottom: 20px; right: 30px; width: 80px; height: 80px; font-size: 20px; background: rgba(255,0,0,0.5); }
+        #reloadBtn { bottom: 110px; right: 40px; width: 60px; height: 60px; font-size: 16px; background: rgba(0,0,255,0.5); }
+        
+        /* 主菜单与加载 */
+        #menu, #loading { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #222; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; color: white; }
+        #menu { display: none; }
+        .start-btn { padding: 15px 40px; font-size: 24px; color: white; background: #007BFF; border-radius: 10px; margin-top: 20px; cursor: pointer; }
+    </style>
+    <!-- 必须引入模型加载器 -->
+    <script src="https://cdn.staticfile.org/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.staticfile.org/three.js/r128/examples/js/loaders/GLTFLoader.js"></script>
+</head>
+<body>
+
+    <!-- 加载界面 -->
+    <div id="loading">
+        <h2>模型加载中，请稍候...</h2>
+    </div>
+
+    <!-- 主菜单 -->
+    <div id="menu">
+        <h1 style="color:#00BFFF; font-size:50px; font-family:sans-serif;">FPS Game</h1>
+        <div class="start-btn" onclick="startGame()">开始游戏</div>
+    </div>
+
+    <!-- 游戏界面 -->
+    <div id="ui">
+        <div id="crosshair"></div>
+        <div id="hud">子弹: <span id="ammo">7</span> / 7</div>
+        <div id="joystickArea"><div id="joystickKnob"></div></div>
+        <div id="fireBtn" class="btn">开火</div>
+        <div id="reloadBtn" class="btn">换弹</div>
+    </div>
+
+    <script>
+        // 1. 基础 3D 场景
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0x87CEEB, 10, 50);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        scene.add(camera);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // 灯光与地板
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        dirLight.position.set(10, 20, 10); scene.add(dirLight);
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshLambertMaterial({ color: 0x228B22 }));
+        floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+        // 2. 变量与模型加载
+        const loader = new THREE.GLTFLoader();
+        let enemyTemplate = null, handsModel = null, gunModel = null;
+        let armsBaseY = -0.3, armsBaseZ = -0.5;
+        let modelsLoadedCount = 0;
+        const totalModels = 3;
+
+        // 加载敌人 (如果失败则用红色方块代替)
+        loader.load('model.glb', (gltf) => {
+            enemyTemplate = gltf.scene;
+            enemyTemplate.scale.set(0.02, 0.02, 0.02); // 如果太大/小，自己改数字
+            checkModelsLoaded();
+        }, undefined, () => {
+            enemyTemplate = new THREE.Mesh(new THREE.BoxGeometry(1,2,1), new THREE.MeshLambertMaterial({color: 0xff0000}));
+            checkModelsLoaded();
+        });
+
+        // 加载手 (如果失败则隐藏)
+        loader.load('hands.glb', (gltf) => {
+            handsModel = gltf.scene;
+            handsModel.scale.set(0.1, 0.1, 0.1); 
+            handsModel.position.set(0.2, armsBaseY, armsBaseZ); 
+            camera.add(handsModel);
+            checkModelsLoaded();
+        }, undefined, () => { checkModelsLoaded(); });
+
+        // 加载枪 (如果失败则用浅蓝方块代替)
+        loader.load('gun.glb', (gltf) => {
+            gunModel = gltf.scene;
+            gunModel.scale.set(0.1, 0.1, 0.1); 
+            gunModel.position.set(0.2, armsBaseY, armsBaseZ - 0.1); 
+            // 强制上色，防止模型贴图丢失变黑
+            gunModel.traverse(c => { if(c.isMesh) { c.material.color.setHex(0x00BFFF); c.material.transparent = true; c.material.opacity = 0.6; }});
+            camera.add(gunModel);
+            checkModelsLoaded();
+        }, undefined, () => {
+            gunModel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), new THREE.MeshLambertMaterial({ color: 0x00BFFF, transparent: true, opacity: 0.6 }));
+            gunModel.position.set(0.2, armsBaseY, armsBaseZ); 
+            camera.add(gunModel);
+            checkModelsLoaded();
+        });
+
+        function checkModelsLoaded() {
+            modelsLoadedCount++;
+            if(modelsLoadedCount >= totalModels) {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('menu').style.display = 'flex';
+            }
+        }
+
+        // 3. 游戏逻辑
+        let enemies = [];
+        let currentAmmo = 7, isReloading = false, gameRunning = false;
+        let lookSpeed = 0.005, moveSpeed = 0.04;
+
+        function startGame() {
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('ui').style.display = 'block';
+            gameRunning = true;
+            camera.position.set(0, 1.6, 0);
+            camera.rotation.set(0, 0, 0);
+            yaw = 0; pitch = 0; currentAmmo = 7; updateHUD();
+
+            for(let i=0; i<5; i++) {
+                let e = enemyTemplate.clone();
+                e.position.set((Math.random() - 0.5) * 20, 0, (Math.random() - 0.5) * 20 - 10);
+                scene.add(e);
+                enemies.push(e);
+            }
+        }
+
+        function updateHUD() { document.getElementById('ammo').innerText = currentAmmo; }
+
+        // 4. 多点触控
+        let joyVector = { x: 0, y: 0 }, joyCenter = { x: 0, y: 0 }, joyId = null;
+        const joyArea = document.getElementById('joystickArea');
+        const joyKnob = document.getElementById('joystickKnob');
+
+        joyArea.addEventListener('touchstart', e => {
+            e.preventDefault(); e.stopPropagation();
+            const r = joyArea.getBoundingClientRect(); 
+            joyCenter = { x: r.left + r.width/2, y: r.top + r.height/2 };
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (joyId === null) { joyId = e.changedTouches[i].identifier; handleJoy(e.changedTouches[i]); }
+            }
+        });
+        joyArea.addEventListener('touchmove', e => {
+            e.preventDefault(); e.stopPropagation();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === joyId) handleJoy(e.changedTouches[i]);
+            }
+        });
+        joyArea.addEventListener('touchend', e => {
+            e.preventDefault(); e.stopPropagation();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === joyId) { joyId = null; joyVector = { x: 0, y: 0 }; joyKnob.style.transform = `translate(0px, 0px)`; }
+            }
+        });
+        function handleJoy(t) {
+            let dx = t.clientX - joyCenter.x, dy = t.clientY - joyCenter.y;
+            let d = Math.sqrt(dx*dx + dy*dy);
+            if(d > 35) { dx = dx/d*35; dy = dy/d*35; }
+            joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+            joyVector = { x: dx/35, y: dy/35 };
+        }
+
+        let yaw = 0, pitch = 0, lookId = null, lastX = 0, lastY = 0;
+        renderer.domElement.addEventListener('touchstart', e => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (lookId === null) { lookId = e.changedTouches[i].identifier; lastX = e.changedTouches[i].clientX; lastY = e.changedTouches[i].clientY; }
+            }
+        });
+        renderer.domElement.addEventListener('touchmove', e => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === lookId) {
+                    let t = e.changedTouches[i];
+                    yaw -= (t.clientX - lastX) * lookSpeed;
+                    pitch -= (t.clientY - lastY) * lookSpeed;
+                    pitch = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, pitch));
+                    camera.rotation.order = 'YXZ'; camera.rotation.y = yaw; camera.rotation.x = pitch;
+                    lastX = t.clientX; lastY = t.clientY;
+                }
+            }
+        });
+        renderer.domElement.addEventListener('touchend', e => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === lookId) lookId = null;
+            }
+        });
+
+        // 5. 射击与换弹
+        const raycaster = new THREE.Raycaster();
+        document.getElementById('fireBtn').addEventListener('touchstart', e => {
+            e.preventDefault(); e.stopPropagation();
+            if (isReloading || currentAmmo <= 0) return;
+            currentAmmo--; updateHUD();
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const hits = raycaster.intersectObjects(enemies, true);
+            if (hits.length > 0) {
+                // 找到被击中的模型的根节点
+                let o = hits[0].object; 
+                while(o.parent && o.parent !== scene) o = o.parent;
+                if(o !== scene) { scene.remove(o); enemies.splice(enemies.indexOf(o), 1); }
+            }
+        });
+
+        document.getElementById('reloadBtn').addEventListener('touchstart', e => {
+            e.preventDefault(); e.stopPropagation();
+            if (isReloading || currentAmmo === 7) return;
+            isReloading = true;
+            // 枪械下沉动画
+            if(gunModel) { gunModel.position.y = armsBaseY - 0.3; gunModel.rotation.x = Math.PI/4; }
+            if(handsModel) { handsModel.position.y = armsBaseY - 0.3; handsModel.rotation.x = Math.PI/4; }
+            
+            setTimeout(() => {
+                currentAmmo = 7; isReloading = false; updateHUD();
+                if(gunModel) { gunModel.position.y = armsBaseY; gunModel.rotation.x = 0; }
+                if(handsModel) { handsModel.position.y = armsBaseY; handsModel.rotation.x = 0; }
+            }, 1500);
+        });
+
+        // 6. 主循环
+        function animate() {
+            requestAnimationFrame(animate);
+            if (gameRunning && (joyVector.x !== 0 || joyVector.y !== 0)) {
+                const fwd = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion); fwd.y = 0; fwd.normalize();
+                const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion); right.y = 0; right.normalize();
+                camera.position.addScaledVector(fwd, -joyVector.y * moveSpeed);
+                camera.position.addScaledVector(right, joyVector.x * moveSpeed);
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
