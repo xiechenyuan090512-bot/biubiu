@@ -13,9 +13,10 @@ The Three.js runtime and all three GLB files are packaged inside the APK. Gamepl
 
 ## Included models
 
-- `gun.glb`: first-person weapon model.
-- `hands.glb`: source file currently contains a full human body mesh, not just hands; the prototype uses it as a target dummy until a dedicated first-person hands model is supplied.
-- `model.glb`: environment/scene model.
+- `gun.glb`: original first-person weapon asset; the model file and source materials are left unchanged.
+- `hands.glb`: two-hand first-person viewmodel attached to the camera.
+- `model.glb`: generic third-person character model used for enemy characters.
+- The local Dust2-inspired desert-grey blockout is generated from Three.js geometry in `index.html`; no map download is required at runtime.
 
 ## Notes
 
