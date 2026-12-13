@@ -68,18 +68,47 @@
     </div>
 
     <script>
-        // 1. 进度条动画 (完全不依赖外部网络)
-        setTimeout(() => { document.getElementById('loadingBar').style.width = '100%'; }, 100);
-        setTimeout(() => {
-            document.getElementById('loadingScreen').style.opacity = '0';
+        // 1. Loading: wait for the local document to finish loading instead of
+        // assuming that every device completes startup in exactly three seconds.
+        let loadingFinished = false;
+        function finishLoading() {
+            if (loadingFinished) return;
+            loadingFinished = true;
+
+            const bar = document.getElementById('loadingBar');
+            const loading = document.getElementById('loadingScreen');
+            const menu = document.getElementById('menuScreen');
+            if (!bar || !loading || !menu) return;
+
+            bar.style.width = '100%';
+            document.getElementById('loadingText').innerText = '加载完成';
             setTimeout(() => {
-                document.getElementById('loadingScreen').style.display = 'none';
-                const menu = document.getElementById('menuScreen');
-                menu.style.display = 'flex';
-                void menu.offsetWidth; 
-                menu.style.opacity = '1';
-            }, 500);
-        }, 3000);
+                loading.style.opacity = '0';
+                setTimeout(() => {
+                    loading.style.display = 'none';
+                    menu.style.display = 'flex';
+                    void menu.offsetWidth;
+                    menu.style.opacity = '1';
+                }, 500);
+            }, 350);
+        }
+
+        // The native Android WebView sends this event from onPageFinished.
+        // The window load event also keeps the page usable in a normal browser.
+        window.addEventListener('load', finishLoading, { once: true });
+        window.addEventListener('nativePageReady', finishLoading, { once: true });
+
+        // Show a useful message if the local page never reaches its ready event.
+        setTimeout(() => {
+            if (!loadingFinished) {
+                const label = document.getElementById('loadingText');
+                if (label) label.innerText = '加载超时，请重启应用或更新 Android System WebView';
+            }
+        }, 12000);
+
+        window.addEventListener('error', event => {
+            console.error('Biubiu page error:', event.message, event.filename, event.lineno);
+        });
 
         // 2. 转场特效
         function doTransition(btn, callback) {
