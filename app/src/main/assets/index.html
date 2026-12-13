@@ -37,8 +37,16 @@ async function init3D(){
   renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.setSize(innerWidth,innerHeight);renderer.outputEncoding=THREE.sRGBEncoding;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.domElement.id='gameCanvas';document.body.insertBefore(renderer.domElement,$('loadingScreen'));rendererTouchSetup();
   scene.add(new THREE.HemisphereLight(0xffffff,0x526044,1.45));const sun=new THREE.DirectionalLight(0xffffff,1.15);sun.position.set(8,18,7);sun.castShadow=true;scene.add(sun);
   loader=new THREE.GLTFLoader();setProgress(12,'正在加载场景模型 model.glb...');
-  const env=await loadGLB('model.glb');environment=env;fitModel(environment,32);const eb=new THREE.Box3().setFromObject(environment);const center=eb.getCenter(new THREE.Vector3());environment.position.x-=center.x;environment.position.z-=center.z;environment.position.y-=eb.min.y;scene.add(environment);
-  setProgress(48,'正在加载枪械模型 gun.glb...');gunModel=await loadGLB('gun.glb');fitModel(gunModel,.72);const gb=new THREE.Box3().setFromObject(gunModel);const gc=gb.getCenter(new THREE.Vector3());gunModel.position.set(-gc.x,-gc.y,-gc.z);gunModel.position.set(.34,-.29,-.72);gunModel.rotation.set(0,Math.PI,0);camera.add(gunModel);
+  const env=await loadGLB('model.glb');environment=env;
+  // model.glb 的原始地面位于 XY 平面，先旋转到 Three.js 使用的 XZ 地面平面。
+  environment.rotation.x=-Math.PI/2;environment.updateMatrixWorld(true);
+  fitModel(environment,32);const eb=new THREE.Box3().setFromObject(environment);const center=eb.getCenter(new THREE.Vector3());environment.position.x-=center.x;environment.position.z-=center.z;environment.position.y-=eb.min.y;scene.add(environment);
+  setProgress(48,'正在加载枪械模型 gun.glb...');gunModel=await loadGLB('gun.glb');fitModel(gunModel,.48);
+  // 原模型材质的青色透明度(alpha=0.4)导致整把枪发青且半透明；FPS 持枪模型应为不透明。
+  gunModel.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{if(!m)return;m.transparent=false;m.opacity=1;m.alphaTest=0;m.depthWrite=true;if(m.color)m.color.set(0x9aa1aa);m.roughness=Math.max(.45,m.roughness||0);m.metalness=Math.min(.35,m.metalness||0);m.needsUpdate=true;});}});
+  const gb=new THREE.Box3().setFromObject(gunModel);const gc=gb.getCenter(new THREE.Vector3());gunModel.position.set(-gc.x,-gc.y,-gc.z);
+  // GLB 枪身长度沿本地 X 轴，旋转 90° 后让枪口朝摄像机前方(-Z)。
+  gunModel.rotation.set(0,Math.PI/2,0);gunModel.position.set(.30,-.27,-.58);camera.add(gunModel);
   setProgress(72,'正在加载角色模型 hands.glb...');enemyTemplate=await loadGLB('hands.glb');fitModel(enemyTemplate,1.7);const hb=new THREE.Box3().setFromObject(enemyTemplate);enemyTemplate.position.x=-(hb.min.x+hb.max.x)/2;enemyTemplate.position.z=-(hb.min.z+hb.max.z)/2;enemyTemplate.position.y=-hb.min.y;
   setProgress(92,'正在准备游戏场景...');resize();setProgress(100,'3D 模型加载完成');engineReady=true;
   setTimeout(()=>{$('loadingScreen').style.display='none';$('menuScreen').style.display='flex';},350);
