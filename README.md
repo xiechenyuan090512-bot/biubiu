@@ -21,3 +21,8 @@ The Three.js runtime and all three GLB files are packaged inside the APK. Gamepl
 ## Notes
 
 This is an early single-player prototype. Model scale, orientation, collision, animation, and performance may need device-specific tuning. The first successful build should be tested on the target OPPO device.
+
+
+## 本地地图
+
+项目使用 `app/src/main/assets/dust2.glb` 作为本地 3D 地图，通过 APK 内的 Three.js GLTFLoader 加载；游戏运行时不依赖地图网络下载。上传文件的内部场景名为 `Two-level gothic industrial arena`，项目直接使用该资源，不将其标注为官方 Counter-Strike Dust II 地图。
